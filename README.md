@@ -31,6 +31,11 @@ flowchart TB
 | Ansible, Jinja2 | Generate and apply the configuration from YAML data (planned) |
 | GitHub Actions | Deploys the lab and runs the tests (planned)          |
 
+### Why SR Linux
+
+Its container image is public, with no account or license needed, so anyone can reproduce the lab and CI
+can pull it. The approach (data in YAML, templates, automated tests) carries over to other vendors.
+
 ## Design goals
 
 - Every leaf connects to every spine, so there are two equal paths between any pair of leaves.

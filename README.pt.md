@@ -31,6 +31,12 @@ flowchart TB
 | Ansible, Jinja2 | Geram e aplicam a configuração a partir de YAML (planeado) |
 | GitHub Actions  | Lança o lab e corre os testes (planeado)               |
 
+### Porquê o SR Linux
+
+A imagem de contentor é pública, sem conta nem licença, por isso qualquer pessoa consegue reproduzir o lab
+e o CI consegue descarregá-la. A abordagem (dados em YAML, templates, testes automáticos) aplica-se a
+outros fabricantes.
+
 ## Objetivos de desenho
 
 - Cada leaf liga a todos os spines, por isso há dois caminhos iguais entre quaisquer dois leaves.

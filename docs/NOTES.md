@@ -1,18 +1,41 @@
-# Notes
+# Learning Log
 
-## Step 0: containerlab and first lab (in progress)
+**English** | [Português](NOTES.pt.md)
+
+Notes on each step of the project: what I did, what I learned and the problems I ran into.
+
+## Step 0: containerlab and the first lab (in progress)
+
+Environment: Windows with WSL2, Ubuntu 26.04 LTS, systemd enabled, 12 CPUs, 7.6 GiB of RAM visible to
+WSL, native Docker Engine.
 
 ### What I did
-- Checked the machine: Ubuntu 26.04 on WSL2, 12 CPUs, 7.6 GiB of RAM visible to WSL, native Docker Engine.
-- Installed containerlab 0.83.0 from its apt repository.
-- Created the Git repository.
+
+1. Checked that the machine can run SR Linux (x86_64 with the `ssse3` CPU instruction).
+2. Installed containerlab 0.83.0 from its apt repository.
+3. Created the Git repository and published it on GitHub with `gh`.
 
 ### What I learned
-- containerlab describes a network lab in a YAML file and runs each node as a container.
-- In spine-leaf, a leaf is roughly the access layer and a spine roughly the core, with no distribution layer. Every leaf connects to every spine, spines are not connected to each other, and those links are routed (no STP).
-- Cloud providers use this kind of design underneath, but as a cloud customer you work with virtual networks.
-- The containerlab apt repository is added with `trusted=yes`, so package signatures are not verified. Acceptable in a lab, not in production.
 
-### What went wrong
-- I started on the topology file before understanding which network I was building and what spine-leaf means. Design comes first.
-- RAM may be too short for all 6 nodes. To be measured once nodes are running.
+containerlab reads a YAML file that lists nodes and links, runs each node as a container and wires them
+together.
+
+In a spine-leaf network a leaf is roughly the access layer and a spine roughly the core, with no
+distribution layer in between. Every leaf connects to every spine, spines do not connect to each other,
+and those links are routed, so there is no spanning tree. Cloud providers build on designs like this, but
+a cloud customer only works with the virtual networks on top.
+
+The containerlab apt repository is added with `trusted=yes`, which turns off package signature checks.
+That is acceptable in a lab, not in production.
+
+### Problems
+
+I started on the topology file before I understood which network I was building or what spine-leaf
+means. Design comes first.
+
+RAM may be too short for all six nodes. To be measured once nodes are running.
+
+### Who did what
+
+I installed containerlab and created the repository. The assistant explained spine-leaf and wrote the
+README and these notes.

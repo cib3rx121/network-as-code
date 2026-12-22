@@ -41,15 +41,14 @@ outros fabricantes.
 
 - Cada leaf liga a todos os spines, por isso há dois caminhos iguais entre quaisquer dois leaves.
 - As ligações entre leaves e spines são routed, por isso não há spanning tree.
-- Primeiro configurar à mão para perceber, depois automatizar até não haver configuração manual.
+- Configurar uma ligação à mão para perceber, depois automatizar para não haver mais configuração manual.
 - Uma alteração só conta como funcional quando os testes automáticos o confirmam.
 
 ## Progresso
 
-- [ ] containerlab e dois nós SR Linux ligados (em curso)
-- [ ] Configuração manual de interfaces e IPs na CLI do SR Linux
+- [x] containerlab e dois nós SR Linux ligados, configurados à mão e com ping
 - [ ] Topologia spine-leaf e plano de endereçamento
-- [ ] Underlay com routing (BGP ou OSPF), configurado à mão
+- [ ] Underlay com routing (BGP ou OSPF), descrito em YAML
 - [ ] Inventário e playbook Ansible
 - [ ] Templates Jinja2 gerados a partir de variáveis YAML
 - [ ] Testes de validação: sessões BGP e conectividade entre leaves

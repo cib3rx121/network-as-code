@@ -1,0 +1,14 @@
+name: spine-leaf-lab
+
+topology:
+  nodes:
+    spine1:
+      kind: nokia_srlinux
+      image: ghcr.io/nokia/srlinux:26.7.2
+
+    leaf1:
+      kind: nokia_srlinux
+      image: ghcr.io/nokia/srlinux:26.7.2
+
+  links:
+    - endpoints: ["spine1:e1-1","leaf1:e1-1"]

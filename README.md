@@ -40,15 +40,14 @@ can pull it. The approach (data in YAML, templates, automated tests) carries ove
 
 - Every leaf connects to every spine, so there are two equal paths between any pair of leaves.
 - Links between leaves and spines are routed, so no spanning tree.
-- Configure by hand first to understand it, then automate so that nothing is configured by hand.
+- Configure one link by hand to understand it, then automate so that nothing else is configured by hand.
 - A change counts as working only when automated tests say so.
 
 ## Progress
 
-- [ ] containerlab and two connected SR Linux nodes (in progress)
-- [ ] Manual interface and IP configuration on the SR Linux CLI
+- [x] containerlab and two connected SR Linux nodes, configured by hand and pinging
 - [ ] Spine-leaf topology and addressing plan
-- [ ] Routed underlay (BGP or OSPF), configured by hand
+- [ ] Routed underlay (BGP or OSPF), described in YAML
 - [ ] Ansible inventory and playbook
 - [ ] Jinja2 templates generated from YAML variables
 - [ ] Validation tests: BGP sessions and leaf-to-leaf reachability

@@ -42,3 +42,18 @@ Underlay design: eBGP between each leaf and each spine, one session per link, us
 | leaf2 | 65002 |
 
 Both spines share one AS and every leaf has its own, using the private range 64512 to 65534.
+
+## Management network
+
+The lab management network is `172.20.20.0/24`. The addresses are fixed in `lab.clab.yml`, so that the
+monitoring stack can find the nodes without depending on DHCP.
+
+| Node | Management address |
+|---|---|
+| spine1 | 172.20.20.11 |
+| spine2 | 172.20.20.12 |
+| leaf1 | 172.20.20.13 |
+| leaf2 | 172.20.20.14 |
+| gnmic | 172.20.20.21 |
+| prometheus | 172.20.20.22 |
+| grafana | 172.20.20.23 |

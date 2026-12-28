@@ -1,22 +1,31 @@
 name: spine-leaf-lab
 
+# Fixed management network, so that the addresses below do not depend on DHCP.
+mgmt:
+  network: clab
+  ipv4-subnet: 172.20.20.0/24
+
 topology:
   nodes:
     spine1:
       kind: nokia_srlinux
       image: ghcr.io/nokia/srlinux:26.7.2
+      mgmt-ipv4: 172.20.20.11
 
     spine2:
       kind: nokia_srlinux
       image: ghcr.io/nokia/srlinux:26.7.2
+      mgmt-ipv4: 172.20.20.12
 
     leaf1:
       kind: nokia_srlinux
       image: ghcr.io/nokia/srlinux:26.7.2
+      mgmt-ipv4: 172.20.20.13
 
     leaf2:
       kind: nokia_srlinux
       image: ghcr.io/nokia/srlinux:26.7.2
+      mgmt-ipv4: 172.20.20.14
 
   links:
     - endpoints: ["spine1:e1-1","leaf1:e1-1"]

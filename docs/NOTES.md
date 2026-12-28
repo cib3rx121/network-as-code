@@ -128,3 +128,44 @@ Environment: the same machine, with the WSL2 memory limit raised to run four SR 
 
 Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
 
+## Step 2: eBGP underlay
+
+### What I did
+
+1. Decided on eBGP between each leaf and each spine, one session per link: both spines in AS 65000, leaf1
+   in 65001 and leaf2 in 65002 (written in `docs/ADDRESSING.md`).
+2. Decided that each node advertises only its own loopback.
+3. Added `asn` to each `host_vars` file and, for each interface, `peer_ip` and `peer_as`. A script checked
+   that the two ends of every link agree on addresses and AS numbers.
+4. Added the routing policy and the BGP configuration to `templates/srlinux.j2`, and tested the generated
+   configuration on every node with the `validate` method before applying it.
+5. Applied it with the playbook and checked the sessions, the advertised routes and a ping between every pair
+   of loopbacks.
+
+### What I learned
+
+- eBGP means each side has a different AS. In a fabric, one session per link with eBGP needs no other
+  routing protocol underneath.
+- On SR Linux, BGP advertises nothing without a policy: `export-reject-all: true` plus a policy that accepts
+  a prefix-set of loopbacks.
+- A session in `active` state is still trying to connect. It reached `established` a little after the apply.
+- `update` only adds what is missing. When I changed the prefix-set, the old entry stayed, so a leaf kept
+  advertising every loopback. The `replace` operation makes the template the complete truth for that part of
+  the configuration. I checked it on leaf1 first: the dry run showed only the old prefix being removed, the
+  BGP sessions did not drop and a second run changed nothing.
+- A Jinja2 condition (`{% if 'spines' in group_names %}`) lets one template give spines and leaves a
+  different prefix-set.
+- The two spines cannot ping each other's loopback. They share AS 65000, so a route that carries that AS is
+  rejected as a loop. This is a consequence of the design and does not affect traffic between leaves.
+
+### Problems
+
+- My first policy matched every loopback on every node, so the leaves advertised the other nodes' loopbacks
+  too. It was harmless because the spines rejected them as loops, but it went against the decision to
+  advertise only the node's own loopback. The `Tx` counters of the leaves showed it, and I fixed the template.
+- The first fix did not work because of the `update` behaviour above. Looking at the prefix-set running on the
+  node showed both entries.
+
+### Who did what
+
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.

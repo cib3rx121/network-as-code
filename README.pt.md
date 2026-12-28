@@ -45,12 +45,13 @@ outros fabricantes.
 ansible/inventory.yml        que nós existem e como chegar a cada um
 ansible/group_vars/all.yml   variáveis de ligação comuns a todos os nós
 ansible/host_vars/<nó>.yml   loopback e interfaces de cada nó (os dados que mudam)
-ansible/templates/srlinux.j2 um template para todos os nós, que gera pares caminho/valor
+ansible/templates/srlinux.j2 um template para todos os nós: interfaces, loopback, BGP
 ansible/apply.yml            o playbook que os envia com o nokia.srlinux.config
 ```
 
 O playbook usa o módulo `nokia.srlinux.config`, que fala com a API JSON-RPC do SR Linux. Ao contrário de
-enviar comandos de CLI, é idempotente: uma segunda execução não altera nada.
+enviar comandos de CLI, é idempotente: uma segunda execução não altera nada. Usa `replace` e não `update`:
+o `update` só acrescenta o que falta, por isso algo retirado do template ficava no nó.
 
 ## Objetivos de desenho
 
@@ -58,6 +59,7 @@ enviar comandos de CLI, é idempotente: uma segunda execução não altera nada.
 - As ligações entre leaves e spines são routed, por isso não há spanning tree.
 - Configurar uma ligação à mão para perceber, depois automatizar para não haver mais configuração manual.
 - Aplicar a configuração duas vezes dá o mesmo resultado (idempotente).
+- Cada nó anuncia só a sua loopback. Os spines passam também as que aprendem.
 - Uma alteração só conta como funcional quando os testes automáticos o confirmam.
 
 ## Progresso
@@ -66,7 +68,7 @@ enviar comandos de CLI, é idempotente: uma segunda execução não altera nada.
 - [x] Topologia spine-leaf e plano de endereçamento
 - [x] Inventário e playbook Ansible
 - [x] Template Jinja2 gerado a partir de variáveis YAML (interfaces e loopbacks)
-- [ ] Underlay com routing (BGP ou OSPF), descrito em YAML
+- [x] Underlay eBGP, descrito em YAML: todas as loopbacks alcançáveis a partir de cada leaf
 - [ ] Testes de validação: sessões BGP e conectividade entre leaves
 - [ ] Pipeline de CI que lança, configura e testa o lab
 - [ ] Telemetria: gNMI, Prometheus e Grafana

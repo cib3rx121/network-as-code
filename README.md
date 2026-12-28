@@ -44,12 +44,13 @@ can pull it. The approach (data in YAML, templates, automated tests) carries ove
 ansible/inventory.yml        which nodes exist, and how to reach each one
 ansible/group_vars/all.yml   connection settings shared by all nodes
 ansible/host_vars/<node>.yml loopback and interfaces of each node (the data that differs)
-ansible/templates/srlinux.j2 one template for all nodes, turned into path/value pairs
+ansible/templates/srlinux.j2 one template for all nodes: interfaces, loopback, BGP
 ansible/apply.yml            the playbook that sends them with nokia.srlinux.config
 ```
 
 The playbook uses the `nokia.srlinux.config` module, which talks to the SR Linux JSON-RPC API. Unlike
-sending CLI commands, it is idempotent: a second run changes nothing.
+sending CLI commands, it is idempotent: a second run changes nothing. It uses `replace` and not `update`:
+`update` only adds what is missing, so something removed from the template would stay on the node.
 
 ## Design goals
 
@@ -57,6 +58,7 @@ sending CLI commands, it is idempotent: a second run changes nothing.
 - Links between leaves and spines are routed, so no spanning tree.
 - Configure one link by hand to understand it, then automate so that nothing else is configured by hand.
 - Applying the configuration twice gives the same result (idempotent).
+- Each node advertises only its own loopback. Spines also pass on the loopbacks they learn.
 - A change counts as working only when automated tests say so.
 
 ## Progress
@@ -65,7 +67,7 @@ sending CLI commands, it is idempotent: a second run changes nothing.
 - [x] Spine-leaf topology and addressing plan
 - [x] Ansible inventory and playbook
 - [x] Jinja2 template generated from YAML variables (interfaces and loopbacks)
-- [ ] Routed underlay (BGP or OSPF), described in YAML
+- [x] eBGP underlay, described in YAML: every loopback reachable from every leaf
 - [ ] Validation tests: BGP sessions and leaf-to-leaf reachability
 - [ ] CI pipeline that deploys, configures and tests the lab
 - [ ] Telemetry: gNMI, Prometheus and Grafana

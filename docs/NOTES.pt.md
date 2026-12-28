@@ -132,3 +132,44 @@ Ambiente: a mesma máquina, com o limite de memória do WSL2 aumentado para corr
 
 Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
 
+## Etapa 2: underlay eBGP
+
+### O que fiz
+
+1. Decidi usar eBGP entre cada leaf e cada spine, uma sessão por ligação: os dois spines no AS 65000, o
+   leaf1 no 65001 e o leaf2 no 65002 (escrito em `docs/ADDRESSING.md`).
+2. Decidi que cada nó anuncia só a sua loopback.
+3. Acrescentei `asn` a cada ficheiro `host_vars` e, em cada interface, `peer_ip` e `peer_as`. Um script
+   verificou que as duas pontas de cada ligação concordam nos endereços e nos números de AS.
+4. Acrescentei a policy de routing e a configuração BGP ao `templates/srlinux.j2`, e testei a configuração
+   gerada em todos os nós com o método `validate` antes de a aplicar.
+5. Apliquei com o playbook e verifiquei as sessões, as rotas anunciadas e um ping entre todos os pares de
+   loopbacks.
+
+### O que aprendi
+
+- eBGP quer dizer que cada lado tem um AS diferente. Numa fabric, uma sessão por ligação com eBGP não precisa
+  de outro protocolo de routing por baixo.
+- No SR Linux, o BGP não anuncia nada sem uma policy: `export-reject-all: true` mais uma policy que aceita
+  um prefix-set de loopbacks.
+- Uma sessão em `active` ainda está a tentar ligar. Chegou a `established` pouco depois do apply.
+- O `update` só acrescenta o que falta. Quando mudei o prefix-set, a entrada antiga ficou, por isso um leaf
+  continuava a anunciar todas as loopbacks. A operação `replace` faz do template a verdade completa para essa
+  parte da configuração. Verifiquei-a primeiro no leaf1: o ensaio mostrou só o prefixo antigo a ser removido,
+  as sessões BGP não caíram e uma segunda execução não alterou nada.
+- Uma condição Jinja2 (`{% if 'spines' in group_names %}`) permite que um só template dê prefix-sets
+  diferentes a spines e leaves.
+- Os dois spines não conseguem fazer ping à loopback um do outro. Partilham o AS 65000, e uma rota que traga
+  esse AS é rejeitada como loop. É uma consequência do desenho e não afeta o tráfego entre leaves.
+
+### Problemas
+
+- A minha primeira policy apanhava todas as loopbacks em todos os nós, por isso os leaves anunciavam também as
+  loopbacks dos outros. Era inofensivo, porque os spines as rejeitavam como loops, mas ia contra a decisão de
+  anunciar só a loopback do próprio nó. Os contadores `Tx` dos leaves mostraram-no, e corrigi o template.
+- A primeira correção não resultou, por causa do comportamento do `update` descrito acima. Ver o prefix-set a
+  correr no nó mostrou as duas entradas.
+
+### Quem fez o quê
+
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.

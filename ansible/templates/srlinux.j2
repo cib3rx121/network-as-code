@@ -1,0 +1,21 @@
+{# One path/value pair per change, for the nokia.srlinux.config module #}
+{# Interfaces towards the neighbours: one block per item of "interfaces" #}
+{% for i in interfaces %}
+- path: /interface[name={{ i.name }}]/subinterface[index=0]
+  value:
+    ipv4:
+      admin-state: enable
+      address:
+        - ip-prefix: {{ i.ip }}
+- path: /network-instance[name=default]/interface[name={{ i.name }}.0]
+  value: {}
+{% endfor %}
+{# Loopback: a single value, so it is outside the loop #}
+- path: /interface[name=lo0]/subinterface[index=0]
+  value:
+    ipv4:
+      admin-state: enable
+      address:
+        - ip-prefix: {{ loopback }}
+- path: /network-instance[name=default]/interface[name=lo0.0]
+  value: {}

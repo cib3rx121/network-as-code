@@ -1,8 +1,8 @@
 # Connection settings shared by all nodes.
-# The credentials are the public factory defaults of the SR Linux lab image,
-# not secrets. SSH key authentication is also possible (containerlab installs
-# the public key from ~/.ssh). Certificates are self-signed, so validation is off.
-
+# Ansible talks to the SR Linux JSON-RPC API over HTTPS, which uses user and
+# password authentication. The credentials are the public factory defaults of
+# the SR Linux lab image, not secrets. The nodes use self-signed certificates,
+# so certificate validation is off (lab only).
 
 ansible_connection: ansible.netcommon.httpapi
 ansible_network_os: nokia.srlinux.srlinux

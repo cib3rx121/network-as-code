@@ -169,3 +169,39 @@ Joint work: the assistant acted as tutor and co-worker. I made the decisions and
 ### Who did what
 
 Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
+
+## Step 3: Automated checks and CI
+
+### What I did
+
+1. Chose what to check: the data, the BGP sessions, reachability between the nodes and idempotency. I left
+   resilience (taking a spine down) for later.
+2. Wrote `tests/check_fabric.py`. It reads the same YAML files as Ansible, asks every node for its state
+   through the JSON-RPC API, and exits with an error if any check fails.
+3. Ran the checks against a copy of the files with a wrong AS number and a node that does not exist, to be sure
+   they fail when they should.
+4. Added `ansible/requirements.yml` to pin the collection, and the workflow `.github/workflows/ci.yml`.
+5. Pushed it. The workflow built the lab on a clean GitHub machine and all 24 checks passed in 3 min 20 s.
+
+### What I learned
+
+- A check that never fails proves nothing, so a check is worth trying against something deliberately broken.
+- The exit code is what makes a script usable in CI: 0 if everything passed, 1 otherwise.
+- A fresh lab needs time: BGP sessions and routes appear some seconds after the configuration is applied, so
+  the checks retry for up to three minutes. The workflow also waits until every node answers on the API.
+- Cleaning up with `if: always()` destroys the lab even when a step fails, and `if: failure()` prints the BGP
+  state of every node to help find out why.
+- The run on a machine with nothing installed is the real proof that the project can be reproduced: it
+  builds the lab, applies the configuration with `replace` and passes every check.
+- The `ansible` package bundles the collections the SR Linux collection depends on, so `--no-deps` avoids
+  depending on Ansible Galaxy being up, which it was not for a while.
+
+### Problems
+
+- Nothing failed in the first CI run, but I could not know that beforehand: I could not test the workflow
+  outside GitHub.
+- The two spines cannot ping each other's loopback because they share an AS, so I left that out of the checks.
+
+### Who did what
+
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.

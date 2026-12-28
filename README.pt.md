@@ -1,5 +1,7 @@
 # Network as Code: uma fabric spine-leaf com Nokia SR Linux
 
+[![CI](https://github.com/cib3rx121/network-as-code/actions/workflows/ci.yml/badge.svg)](https://github.com/cib3rx121/network-as-code/actions/workflows/ci.yml)
+
 [English](README.md) | **Português**
 
 Uma rede de datacenter virtual, descrita, configurada e testada como código.
@@ -31,7 +33,7 @@ Os endereços, as portas e as regras por trás deles estão em [docs/ADDRESSING.
 | containerlab    | Cria o lab: um contentor por nó, mais as ligações                 |
 | Nokia SR Linux  | Sistema operativo de rede nos spines e leaves                     |
 | Ansible, Jinja2 | Geram e aplicam a configuração a partir de dados em YAML          |
-| GitHub Actions  | Lança o lab e corre os testes (planeado)                          |
+| GitHub Actions  | Lança o lab numa máquina limpa, aplica a configuração e corre as verificações |
 
 ### Porquê o SR Linux
 
@@ -69,8 +71,8 @@ o `update` só acrescenta o que falta, por isso algo retirado do template ficava
 - [x] Inventário e playbook Ansible
 - [x] Template Jinja2 gerado a partir de variáveis YAML (interfaces e loopbacks)
 - [x] Underlay eBGP, descrito em YAML: todas as loopbacks alcançáveis a partir de cada leaf
-- [ ] Testes de validação: sessões BGP e conectividade entre leaves
-- [ ] Pipeline de CI que lança, configura e testa o lab
+- [x] Testes de validação: dados, sessões BGP, conectividade e idempotência
+- [x] Pipeline de CI que lança, configura e testa o lab
 - [ ] Telemetria: gNMI, Prometheus e Grafana
 - [ ] Opcional: NetBox como fonte de verdade
 
@@ -78,7 +80,8 @@ o `update` só acrescenta o que falta, por isso algo retirado do template ficava
 
 - Docker Engine e containerlab, desenvolvido com o containerlab 0.83.0 em Ubuntu 26.04 no WSL2.
 - Ansible, instalado com `pipx install --include-deps ansible`.
-- A coleção Ansible `nokia.srlinux`: `ansible-galaxy collection install nokia.srlinux`.
+- A coleção Ansible `nokia.srlinux`, fixada em `ansible/requirements.yml`:
+  `ansible-galaxy collection install -r ansible/requirements.yml --no-deps`.
 - Cerca de 8 GiB de RAM para os quatro nós (uns 1,7 GiB cada). No WSL2 isto exige um limite acima do valor
   por omissão, em `%UserProfile%\.wslconfig`.
 
@@ -92,6 +95,28 @@ ansible-playbook apply.yml            # segunda execução: changed=0 em todos
 ```
 
 Um lab não sobrevive a um reinício do WSL: é preciso voltar a correr o `deploy`.
+
+## Testes
+
+O `tests/check_fabric.py` verifica o lab em execução e termina com erro se alguma coisa falhar:
+
+- **dados:** as duas pontas de cada ligação concordam nos endereços e nos AS, e nenhum endereço se repete;
+- **BGP:** todas as sessões estão `established`;
+- **conectividade:** cada leaf chega à loopback de todos os outros nós;
+- **idempotência:** um ensaio do playbook não altera nada.
+
+```
+python3 tests/check_fabric.py
+```
+
+Os dois spines não chegam à loopback um do outro, porque partilham o mesmo AS. É uma consequência do
+desenho, por isso não é testado.
+
+## CI
+
+O [.github/workflows/ci.yml](.github/workflows/ci.yml) corre a cada push e pull request para o `main`. Numa
+máquina limpa, instala o containerlab e o Ansible, lança o lab, espera pelos nós, aplica a configuração e corre
+as verificações. Se algo falhar, mostra o estado BGP de cada nó, e no fim destrói sempre o lab.
 
 ## Trabalho com IA
 

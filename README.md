@@ -1,5 +1,7 @@
 # Network as Code: a spine-leaf fabric with Nokia SR Linux
 
+[![CI](https://github.com/cib3rx121/network-as-code/actions/workflows/ci.yml/badge.svg)](https://github.com/cib3rx121/network-as-code/actions/workflows/ci.yml)
+
 **English** | [Português](README.pt.md)
 
 A virtual data center network, described, configured and tested as code.
@@ -31,7 +33,7 @@ The addresses, ports and the rules behind them are in [docs/ADDRESSING.md](docs/
 | containerlab    | Creates the lab: one container per node, plus links                   |
 | Nokia SR Linux  | Network operating system on spines and leaves                         |
 | Ansible, Jinja2 | Generate and apply the configuration from YAML data                   |
-| GitHub Actions  | Deploys the lab and runs the tests (planned)                          |
+| GitHub Actions  | Deploys the lab on a clean machine, applies the configuration and runs the checks |
 
 ### Why SR Linux
 
@@ -68,8 +70,8 @@ sending CLI commands, it is idempotent: a second run changes nothing. It uses `r
 - [x] Ansible inventory and playbook
 - [x] Jinja2 template generated from YAML variables (interfaces and loopbacks)
 - [x] eBGP underlay, described in YAML: every loopback reachable from every leaf
-- [ ] Validation tests: BGP sessions and leaf-to-leaf reachability
-- [ ] CI pipeline that deploys, configures and tests the lab
+- [x] Validation tests: data, BGP sessions, reachability and idempotency
+- [x] CI pipeline that deploys, configures and tests the lab
 - [ ] Telemetry: gNMI, Prometheus and Grafana
 - [ ] Optional: NetBox as source of truth
 
@@ -77,7 +79,8 @@ sending CLI commands, it is idempotent: a second run changes nothing. It uses `r
 
 - Docker Engine and containerlab, developed with containerlab 0.83.0 on Ubuntu 26.04 under WSL2.
 - Ansible, installed with `pipx install --include-deps ansible`.
-- The `nokia.srlinux` Ansible collection: `ansible-galaxy collection install nokia.srlinux`.
+- The `nokia.srlinux` Ansible collection, pinned in `ansible/requirements.yml`:
+  `ansible-galaxy collection install -r ansible/requirements.yml --no-deps`.
 - About 8 GiB of RAM for the four nodes (roughly 1.7 GiB each). On WSL2 this needs a higher limit than the
   default in `%UserProfile%\.wslconfig`.
 
@@ -91,6 +94,29 @@ ansible-playbook apply.yml            # second run: changed=0 everywhere
 ```
 
 A lab does not survive a restart of WSL: run the `deploy` command again.
+
+## Tests
+
+`tests/check_fabric.py` checks the running lab and exits with an error if anything fails:
+
+- **data:** both ends of every link agree on addresses and AS numbers, and no address is used twice;
+- **BGP:** every session is `established`;
+- **reachability:** every leaf reaches the loopback of every other node;
+- **idempotency:** a dry run of the playbook changes nothing.
+
+```
+python3 tests/check_fabric.py
+```
+
+The two spines cannot reach each other's loopback, because they share one AS. That is a consequence of the
+design, so it is not tested.
+
+## CI
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request to `main`. On a clean
+machine it installs containerlab and Ansible, deploys the lab, waits for the nodes, applies the configuration
+and runs the checks. If something fails it prints the BGP state of every node, and it always destroys the lab
+at the end.
 
 ## Working with AI
 

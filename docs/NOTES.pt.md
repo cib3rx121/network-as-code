@@ -173,3 +173,43 @@ Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as deci
 ### Quem fez o quê
 
 Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
+
+## Etapa 3: Verificações automáticas e CI
+
+### O que fiz
+
+1. Escolhi o que verificar: os dados, as sessões BGP, a conectividade entre os nós e a idempotência. Deixei a
+   resiliência (desligar um spine) para mais tarde.
+2. Escrevi o `tests/check_fabric.py`. Lê os mesmos ficheiros YAML que o Ansible, pergunta a cada nó o seu
+   estado pela API JSON-RPC, e termina com erro se alguma verificação falhar.
+3. Corri as verificações contra uma cópia dos ficheiros com um AS errado e um nó que não existe, para ter a
+   certeza de que falham quando devem.
+4. Acrescentei o `ansible/requirements.yml` para fixar a coleção, e o workflow `.github/workflows/ci.yml`.
+5. Fiz push. O workflow construiu o lab numa máquina limpa do GitHub e as 24 verificações passaram em
+   3 min 20 s.
+
+### O que aprendi
+
+- Uma verificação que nunca falha não prova nada, por isso vale a pena experimentá-la contra algo
+  propositadamente avariado.
+- O código de saída é o que torna um script utilizável no CI: 0 se tudo passou, 1 caso contrário.
+- Um lab novo precisa de tempo: as sessões BGP e as rotas aparecem alguns segundos depois de aplicar a
+  configuração, por isso as verificações repetem durante até três minutos. O workflow também espera até todos
+  os nós responderem na API.
+- Limpar com `if: always()` destrói o lab mesmo que um passo falhe, e o `if: failure()` mostra o estado BGP de
+  cada nó para ajudar a perceber porquê.
+- A execução numa máquina sem nada instalado é a prova real de que o projeto se reproduz: constrói o lab,
+  aplica a configuração com `replace` e passa todas as verificações.
+- O pacote `ansible` inclui as coleções de que a coleção do SR Linux depende, por isso o `--no-deps` evita
+  depender de o Ansible Galaxy estar no ar, o que durante um tempo não aconteceu.
+
+### Problemas
+
+- Nada falhou na primeira execução do CI, mas não o podia saber antes: não consegui testar o workflow fora do
+  GitHub.
+- Os dois spines não conseguem fazer ping à loopback um do outro porque partilham um AS, por isso deixei isso
+  fora das verificações.
+
+### Quem fez o quê
+
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.

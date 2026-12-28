@@ -115,8 +115,8 @@ Environment: the same machine, with the WSL2 memory limit raised to run four SR 
 - Galaxy was down (HTTP 503) when I tried, so `ansible-galaxy collection install nokia.srlinux` failed. I
   installed the collection from its Git repository at tag `v1.1.1` with `--no-deps`, after checking that the
   organisation (`nokia-steward`) describes itself as Nokia's open source steward and that Nokia's own
-  documentation links to it. The dependency `ansible.utils` is not installed and the module works without it
-  so far. To do: pin the collection in a `requirements.yml` for CI.
+  documentation links to it. The dependencies `ansible.netcommon` and `ansible.utils` come bundled with
+  the `ansible` package. The collection reports version 1.1.0 although the tag is `v1.1.1`.
 - After a restart of WSL the lab lost its links and the container names disappeared from `/etc/hosts`.
   containerlab creates both at deploy time, so I run `containerlab deploy -t lab.clab.yml --reconfigure`.
 - Four nodes did not fit in the default WSL2 memory, so I raised the limit.

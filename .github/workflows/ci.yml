@@ -1,0 +1,82 @@
+# Deploys the lab on a clean machine, applies the configuration with Ansible and runs the fabric checks
+# on every push and pull request to main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# The workflow only needs to read the repository.
+permissions:
+  contents: read
+
+jobs:
+  fabric-test:
+    name: Deploy, configure and test the fabric
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # Pinned to the version used for development.
+      - name: Install containerlab
+        run: |
+          bash -c "$(curl -sL https://get.containerlab.dev)" -- -v 0.83.0
+          containerlab version
+
+      # The "ansible" package bundles ansible.netcommon and ansible.utils. PyYAML (used by the
+      # checks) is one of its dependencies.
+      - name: Install Ansible in a virtual environment
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet ansible==15.1.0
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      # --no-deps because the dependencies are already bundled, and Galaxy is not needed.
+      - name: Install the nokia.srlinux collection
+        run: ansible-galaxy collection install -r ansible/requirements.yml --no-deps
+
+      # containerlab needs root to create the containers, links and /etc/hosts entries.
+      - name: Deploy the lab
+        run: sudo containerlab deploy -t lab.clab.yml
+
+      # The nodes take a while to boot. Ask each of them for its version until all answer.
+      - name: Wait for the nodes to answer on the API
+        working-directory: ansible
+        run: |
+          for attempt in $(seq 1 40); do
+            if ansible all -m nokia.srlinux.get -a '{"paths":[{"path":"/system/information/version","datastore":"state"}]}' > /dev/null 2>&1; then
+              echo "All nodes answer"
+              exit 0
+            fi
+            echo "Waiting for the nodes ($attempt/40)"
+            sleep 10
+          done
+          echo "The nodes did not answer in time"
+          exit 1
+
+      - name: Apply the configuration
+        working-directory: ansible
+        run: ansible-playbook apply.yml
+
+      # Checks the data, the BGP sessions, reachability and that a second run changes nothing.
+      - name: Run the fabric checks
+        run: python tests/check_fabric.py
+
+      - name: Show the state of the lab on failure
+        if: failure()
+        run: |
+          sudo containerlab inspect -t lab.clab.yml || true
+          for node in spine1 spine2 leaf1 leaf2; do
+            echo "===== $node"
+            docker exec "clab-spine-leaf-lab-$node" sr_cli "show network-instance default protocols bgp neighbor" || true
+          done
+
+      - name: Destroy the lab
+        if: always()
+        run: sudo containerlab destroy -t lab.clab.yml --cleanup

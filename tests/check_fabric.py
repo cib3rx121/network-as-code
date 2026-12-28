@@ -7,10 +7,12 @@ Exit code 0 if every check passes, 1 otherwise, so a CI job can use it directly.
 """
 import base64
 import json
+import os
 import re
 import ssl
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -19,12 +21,26 @@ import yaml
 ANSIBLE_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent / "ansible")
 NODES = ["spine1", "spine2", "leaf1", "leaf2"]
 
+# A freshly deployed lab needs time: BGP sessions and routes appear some seconds after the
+# configuration is applied. Checks 2 and 3 retry for up to this many seconds (0 = try once).
+WAIT_SECONDS = int(os.environ.get("WAIT_SECONDS", "180"))
+
 results = []  # (passed, description)
 
 
 def check(passed, description):
     results.append((passed, description))
     print(("PASS  " if passed else "FAIL  ") + description)
+
+
+def eventually(measure):
+    """Call measure() until it returns (True, detail) or WAIT_SECONDS have passed."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    while True:
+        ok, detail = measure()
+        if ok or time.monotonic() >= deadline:
+            return ok, detail
+        time.sleep(5)
 
 
 def load(path):
@@ -82,14 +98,19 @@ check(len(addresses) == len(set(addresses)), "data: no address is used twice")
 for node, data in host_vars.items():
     for iface in data["interfaces"]:
         peer = iface["peer_ip"]
-        try:
-            state = rpc(node, "get", {"commands": [{
-                "path": f"/network-instance[name=default]/protocols/bgp/neighbor[peer-address={peer}]/session-state",
-                "datastore": "state",
-            }]})[0]
-        except Exception as error:  # node unreachable, no such neighbour...
-            state = f"error: {error}"
-        check(state == "established", f"bgp: {node} to {peer} is {state}")
+
+        def session_state(node=node, peer=peer):
+            try:
+                state = rpc(node, "get", {"commands": [{
+                    "path": f"/network-instance[name=default]/protocols/bgp/neighbor[peer-address={peer}]/session-state",
+                    "datastore": "state",
+                }]})[0]
+            except Exception as error:  # node unreachable, no such neighbour...
+                state = f"error: {error}"
+            return state == "established", state
+
+        ok, state = eventually(session_state)
+        check(ok, f"bgp: {node} to {peer} is {state}")
 
 # 3. Reachability: every leaf reaches the loopback of every other node
 for source in ("leaf1", "leaf2"):
@@ -97,16 +118,19 @@ for source in ("leaf1", "leaf2"):
         if target == source:
             continue
         address = ip_of({"ip": host_vars[target]["loopback"]})
-        try:
-            output = rpc(source, "cli", {
-                "commands": [f"ping {address} network-instance default -c 3"],
-                "output-format": "text",
-            })[0]
-            loss = re.search(r"(\d+)% packet loss", output)
-            ok = bool(loss) and loss.group(1) == "0"
-            detail = f"{loss.group(1)}% loss" if loss else "no answer"
-        except Exception as error:
-            ok, detail = False, f"error: {error}"
+
+        def ping(source=source, address=address):
+            try:
+                output = rpc(source, "cli", {
+                    "commands": [f"ping {address} network-instance default -c 3"],
+                    "output-format": "text",
+                })[0]
+                loss = re.search(r"(\d+)% packet loss", output)
+                return bool(loss) and loss.group(1) == "0", f"{loss.group(1)}% loss" if loss else "no answer"
+            except Exception as error:
+                return False, f"error: {error}"
+
+        ok, detail = eventually(ping)
         check(ok, f"reachability: {source} to loopback of {target} ({address}): {detail}")
 
 # 6. Idempotency: a dry run of the playbook must change nothing

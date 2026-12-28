@@ -118,8 +118,8 @@ Ambiente: a mesma máquina, com o limite de memória do WSL2 aumentado para corr
 - O Galaxy estava em baixo (HTTP 503) quando tentei, por isso o `ansible-galaxy collection install
   nokia.srlinux` falhava. Instalei a coleção a partir do repositório Git, na tag `v1.1.1` e com `--no-deps`,
   depois de verificar que a organização (`nokia-steward`) se descreve como a responsável pelo código aberto da
-  Nokia e que a documentação da própria Nokia liga a ela. A dependência `ansible.utils` não está instalada e
-  o módulo funciona sem ela até agora. Por fazer: fixar a coleção num `requirements.yml` para o CI.
+  Nokia e que a documentação da própria Nokia liga a ela. As dependências `ansible.netcommon` e `ansible.utils` vêm incluídas no
+  pacote `ansible`. A coleção indica a versão 1.1.0, embora a tag seja `v1.1.1`.
 - Depois de um reinício do WSL, o lab perdeu as ligações e os nomes dos contentores desapareceram do
   `/etc/hosts`. O containerlab cria ambos no deploy, por isso corro
   `containerlab deploy -t lab.clab.yml --reconfigure`.

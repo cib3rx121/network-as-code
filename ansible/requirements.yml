@@ -1,0 +1,7 @@
+# The nokia.srlinux collection, pinned to a release tag of its Git repository.
+# ansible.netcommon and ansible.utils come bundled with the "ansible" package,
+# so install with --no-deps to avoid depending on Ansible Galaxy being up.
+collections:
+  - name: https://github.com/nokia-steward/srlinux-ansible-integration.git
+    type: git
+    version: v1.1.1

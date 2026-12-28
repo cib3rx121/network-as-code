@@ -213,3 +213,37 @@ Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as deci
 ### Quem fez o quê
 
 Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
+
+## Etapa 4: Verificação de resiliência
+
+### O que fiz
+
+1. Vi como o leaf1 enxerga a loopback do leaf2: dois caminhos BGP, um por spine, mas só um é usado.
+2. Decidi provocar a falha pela API, desativando as interfaces de um spine, em vez de parar o contentor.
+3. Acrescentei `--resilience` ao `tests/check_fabric.py`. Para cada spine, à vez, desativa as interfaces do
+   spine, verifica que as sessões BGP para ele caem e que os leaves continuam a chegar à loopback um do outro,
+   volta a ativar as interfaces e verifica que as sessões e a conectividade regressam.
+4. Corri-o no lab (40 verificações passaram em cerca de dois minutos) e depois desliguei os dois spines ao
+   mesmo tempo para ver que os leaves realmente se perdem: 100% de perda de pacotes. Depois de voltar a ativar
+   as interfaces, as 24 verificações normais passaram.
+5. Fiz o CI correr também as verificações de resiliência.
+
+### O que aprendi
+
+- Ter dois caminhos BGP não é o mesmo que usar os dois. Sem multipath, o BGP usa o melhor caminho e guarda o
+  outro de reserva. Quando um spine falha, o de reserva passa a ser o melhor, e o tráfego continua.
+- Um teste de falha tem de arrumar o que desarrumou. O spine volta a ser ligado num bloco `finally`, por isso o
+  lab não fica avariado se uma verificação falhar a meio.
+- Uma verificação que passa prova pouco até se ter visto falhar: com os dois spines em baixo, os leaves não se
+  chegam um ao outro.
+- Depois de uma falha, as verificações esperam pelo novo estado (sessões em baixo e depois outra vez em cima)
+  em vez de o assumirem.
+
+### Problemas
+
+- Ligar o multipath faria os leaves usarem os dois spines ao mesmo tempo. Ainda não está ligado, por isso o
+  README não deve sugerir que os dois caminhos repartem o tráfego. É uma melhoria possível.
+
+### Quem fez o quê
+
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.

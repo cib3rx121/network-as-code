@@ -56,7 +56,7 @@ sending CLI commands, it is idempotent: a second run changes nothing. It uses `r
 
 ## Design goals
 
-- Every leaf connects to every spine, so there are two equal paths between any pair of leaves.
+- Every leaf connects to every spine, so there are two paths between any pair of leaves, and one survives the loss of a spine.
 - Links between leaves and spines are routed, so no spanning tree.
 - Configure one link by hand to understand it, then automate so that nothing else is configured by hand.
 - Applying the configuration twice gives the same result (idempotent).
@@ -104,8 +104,12 @@ A lab does not survive a restart of WSL: run the `deploy` command again.
 - **reachability:** every leaf reaches the loopback of every other node;
 - **idempotency:** a dry run of the playbook changes nothing.
 
+With `--resilience` it also takes each spine down in turn, by disabling its interfaces, checks that the leaves
+still reach each other, and brings the spine back. That check is disruptive, so it is opt-in. The CI runs it.
+
 ```
 python3 tests/check_fabric.py
+python3 tests/check_fabric.py --resilience
 ```
 
 The two spines cannot reach each other's loopback, because they share one AS. That is a consequence of the

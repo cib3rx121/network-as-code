@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Checks the spine-leaf fabric: data, BGP sessions, reachability and idempotency.
+"""Checks the spine-leaf fabric.
 
-Usage: python3 tests/check_fabric.py [path-to-ansible-folder]
+Usage:
+    python3 tests/check_fabric.py [path-to-ansible-folder]
+    python3 tests/check_fabric.py --resilience [path-to-ansible-folder]
+
+Without options it checks data, BGP sessions, reachability and idempotency.
+With --resilience it also takes each spine down in turn (by disabling its interfaces) and checks that
+the leaves still reach each other, then brings the spine back. That one is disruptive, so it is opt-in.
 
 Exit code 0 if every check passes, 1 otherwise, so a CI job can use it directly.
 """
+import argparse
 import base64
 import json
 import os
@@ -18,11 +25,16 @@ from pathlib import Path
 
 import yaml
 
-ANSIBLE_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent / "ansible")
+parser = argparse.ArgumentParser()
+parser.add_argument("ansible_dir", nargs="?", default=Path(__file__).parent.parent / "ansible")
+parser.add_argument("--resilience", action="store_true", help="also take each spine down in turn")
+args = parser.parse_args()
+
+ANSIBLE_DIR = Path(args.ansible_dir)
 NODES = ["spine1", "spine2", "leaf1", "leaf2"]
 
 # A freshly deployed lab needs time: BGP sessions and routes appear some seconds after the
-# configuration is applied. Checks 2 and 3 retry for up to this many seconds (0 = try once).
+# configuration is applied. Waiting checks retry for up to this many seconds (0 = try once).
 WAIT_SECONDS = int(os.environ.get("WAIT_SECONDS", "180"))
 
 results = []  # (passed, description)
@@ -76,6 +88,43 @@ def ip_of(interface):
     return interface["ip"].split("/")[0]
 
 
+def loopback_of(node):
+    return ip_of({"ip": host_vars[node]["loopback"]})
+
+
+def bgp_state(node, peer):
+    """Return the BGP session state of node towards peer, or an error text."""
+    try:
+        return rpc(node, "get", {"commands": [{
+            "path": f"/network-instance[name=default]/protocols/bgp/neighbor[peer-address={peer}]/session-state",
+            "datastore": "state",
+        }]})[0]
+    except Exception as error:  # node unreachable, no such neighbour...
+        return f"error: {error}"
+
+
+def ping(source, address):
+    """Ping address from source. Return (True if there was no loss, description)."""
+    try:
+        output = rpc(source, "cli", {
+            "commands": [f"ping {address} network-instance default -c 3"],
+            "output-format": "text",
+        })[0]
+        loss = re.search(r"(\d+)% packet loss", output)
+        return bool(loss) and loss.group(1) == "0", f"{loss.group(1)}% loss" if loss else "no answer"
+    except Exception as error:
+        return False, f"error: {error}"
+
+
+def leaves_reach_each_other(description):
+    """Check that every leaf reaches the loopback of every other leaf."""
+    for source in ("leaf1", "leaf2"):
+        for target in ("leaf1", "leaf2"):
+            if target != source:
+                ok, detail = eventually(lambda: ping(source, loopback_of(target)))
+                check(ok, f"{description}: {source} to loopback of {target}: {detail}")
+
+
 # 1. Data: both ends of every link agree on addresses and AS numbers
 for node, data in host_vars.items():
     for iface in data["interfaces"]:
@@ -90,7 +139,7 @@ for node, data in host_vars.items():
         )
         check(ok, f"data: {node} {iface['name']} agrees with {iface['neighbor']}")
 
-addresses = [ip_of({"ip": d["loopback"]}) for d in host_vars.values()]
+addresses = [loopback_of(n) for n in NODES]
 addresses += [ip_of(i) for d in host_vars.values() for i in d["interfaces"]]
 check(len(addresses) == len(set(addresses)), "data: no address is used twice")
 
@@ -98,40 +147,15 @@ check(len(addresses) == len(set(addresses)), "data: no address is used twice")
 for node, data in host_vars.items():
     for iface in data["interfaces"]:
         peer = iface["peer_ip"]
-
-        def session_state(node=node, peer=peer):
-            try:
-                state = rpc(node, "get", {"commands": [{
-                    "path": f"/network-instance[name=default]/protocols/bgp/neighbor[peer-address={peer}]/session-state",
-                    "datastore": "state",
-                }]})[0]
-            except Exception as error:  # node unreachable, no such neighbour...
-                state = f"error: {error}"
-            return state == "established", state
-
-        ok, state = eventually(session_state)
+        ok, state = eventually(lambda: (bgp_state(node, peer) == "established", bgp_state(node, peer)))
         check(ok, f"bgp: {node} to {peer} is {state}")
 
 # 3. Reachability: every leaf reaches the loopback of every other node
 for source in ("leaf1", "leaf2"):
     for target in NODES:
-        if target == source:
-            continue
-        address = ip_of({"ip": host_vars[target]["loopback"]})
-
-        def ping(source=source, address=address):
-            try:
-                output = rpc(source, "cli", {
-                    "commands": [f"ping {address} network-instance default -c 3"],
-                    "output-format": "text",
-                })[0]
-                loss = re.search(r"(\d+)% packet loss", output)
-                return bool(loss) and loss.group(1) == "0", f"{loss.group(1)}% loss" if loss else "no answer"
-            except Exception as error:
-                return False, f"error: {error}"
-
-        ok, detail = eventually(ping)
-        check(ok, f"reachability: {source} to loopback of {target} ({address}): {detail}")
+        if target != source:
+            ok, detail = eventually(lambda: ping(source, loopback_of(target)))
+            check(ok, f"reachability: {source} to loopback of {target} ({loopback_of(target)}): {detail}")
 
 # 6. Idempotency: a dry run of the playbook must change nothing
 run = subprocess.run(
@@ -143,6 +167,35 @@ check(
     run.returncode == 0 and len(changed) == len(NODES) and sum(changed) == 0,
     f"idempotency: dry run of the playbook reports changed={sum(changed)} on {len(changed)} nodes",
 )
+
+
+# 5. Resilience: with either spine down, the leaves still reach each other
+def set_spine_interfaces(spine, state):
+    """Enable or disable every fabric interface of a spine, through the API."""
+    rpc(spine, "set", {"commands": [
+        {"action": "update", "path": f"/interface[name={i['name']}]/admin-state", "value": state}
+        for i in host_vars[spine]["interfaces"]
+    ]})
+
+
+if args.resilience:
+    for spine in ("spine1", "spine2"):
+        others = {n: [i for i in host_vars[n]["interfaces"] if i["neighbor"] == spine] for n in ("leaf1", "leaf2")}
+        try:
+            set_spine_interfaces(spine, "disable")
+            for leaf, ifaces in others.items():
+                peer = ifaces[0]["peer_ip"] if ifaces else None
+                ok, state = eventually(lambda: (bgp_state(leaf, peer) != "established", bgp_state(leaf, peer)))
+                check(ok, f"resilience: with {spine} down, the session {leaf} to {spine} is {state}")
+            leaves_reach_each_other(f"resilience: with {spine} down")
+        finally:
+            set_spine_interfaces(spine, "enable")  # always put the spine back, even if a check broke
+
+        for leaf, ifaces in others.items():
+            peer = ifaces[0]["peer_ip"]
+            ok, state = eventually(lambda: (bgp_state(leaf, peer) == "established", bgp_state(leaf, peer)))
+            check(ok, f"resilience: after {spine} is back, the session {leaf} to {spine} is {state}")
+        leaves_reach_each_other(f"resilience: after {spine} is back")
 
 failed = [d for ok, d in results if not ok]
 print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed")

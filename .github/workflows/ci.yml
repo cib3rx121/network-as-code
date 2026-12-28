@@ -65,8 +65,9 @@ jobs:
         run: ansible-playbook apply.yml
 
       # Checks the data, the BGP sessions, reachability and that a second run changes nothing.
-      - name: Run the fabric checks
-        run: python tests/check_fabric.py
+      # --resilience also takes each spine down in turn and checks the leaves still reach each other.
+      - name: Run the fabric and resilience checks
+        run: python tests/check_fabric.py --resilience
 
       - name: Show the state of the lab on failure
         if: failure()

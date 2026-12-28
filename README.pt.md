@@ -57,7 +57,7 @@ o `update` só acrescenta o que falta, por isso algo retirado do template ficava
 
 ## Objetivos de desenho
 
-- Cada leaf liga a todos os spines, por isso há dois caminhos iguais entre quaisquer dois leaves.
+- Cada leaf liga a todos os spines, por isso há dois caminhos entre quaisquer dois leaves, e um sobrevive à perda de um spine.
 - As ligações entre leaves e spines são routed, por isso não há spanning tree.
 - Configurar uma ligação à mão para perceber, depois automatizar para não haver mais configuração manual.
 - Aplicar a configuração duas vezes dá o mesmo resultado (idempotente).
@@ -105,8 +105,13 @@ O `tests/check_fabric.py` verifica o lab em execução e termina com erro se alg
 - **conectividade:** cada leaf chega à loopback de todos os outros nós;
 - **idempotência:** um ensaio do playbook não altera nada.
 
+Com `--resilience` também desliga cada spine à vez, desativando as suas interfaces, verifica que os leaves
+continuam a chegar um ao outro, e volta a ligar o spine. Esta verificação é disruptiva, por isso é opcional. O
+CI corre-a.
+
 ```
 python3 tests/check_fabric.py
+python3 tests/check_fabric.py --resilience
 ```
 
 Os dois spines não chegam à loopback um do outro, porque partilham o mesmo AS. É uma consequência do

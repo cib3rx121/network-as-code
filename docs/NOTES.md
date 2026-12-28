@@ -205,3 +205,37 @@ Joint work: the assistant acted as tutor and co-worker. I made the decisions and
 ### Who did what
 
 Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
+
+## Step 4: Resilience check
+
+### What I did
+
+1. Looked at how leaf1 sees the loopback of leaf2: two BGP paths, one per spine, but only one is used.
+2. Decided to cause the failure through the API, by disabling the interfaces of a spine, instead of stopping
+   its container.
+3. Added `--resilience` to `tests/check_fabric.py`. For each spine in turn it disables the spine's interfaces,
+   checks that the BGP sessions to it go down and that the leaves still reach each other's loopback, then
+   enables the interfaces again and checks that the sessions and the reachability come back.
+4. Ran it on the lab (40 checks passed in about two minutes), and then took both spines down at once to see
+   that the leaves really lose each other: 100% packet loss. After enabling the interfaces again, the 24
+   normal checks passed.
+5. Made the CI run the resilience checks too.
+
+### What I learned
+
+- Having two BGP paths is not the same as using both. Without multipath, BGP uses the best path and keeps the
+  other as a spare. When a spine fails, the spare becomes the best path, so traffic keeps flowing.
+- A failure test has to clean up after itself. The spine is brought back in a `finally` block, so the lab is
+  not left broken if a check fails in the middle.
+- A check that passes proves little until you have seen it fail: with both spines down, the leaves cannot
+  reach each other.
+- After a failure the checks wait for the new state (sessions down, then up again) instead of assuming it.
+
+### Problems
+
+- Enabling multipath would make the leaves use both spines at once. It is not enabled yet, so the README
+  should not suggest that the two paths share the traffic. This is a possible improvement.
+
+### Who did what
+
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.

@@ -247,3 +247,47 @@ Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as deci
 ### Quem fez o quê
 
 Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
+
+## Etapa 5: Telemetria com gNMI, Prometheus e Grafana
+
+### O que fiz
+
+1. Decidi que a monitorização corre dentro do lab, como nós extra do `lab.clab.yml`, para que um só `deploy`
+   arranque tudo e o CI possa fazer o mesmo.
+2. Fixei os endereços de gestão dos nós (`mgmt-ipv4`) e escrevi-os em `docs/ADDRESSING.md`.
+3. Escolhi o que monitorizar (estado e tráfego das interfaces, sessões e prefixos BGP, CPU e memória) e li cada
+   caminho de um nó pela API antes de o usar.
+4. Escrevi o `monitoring/gnmic.yml`, o `monitoring/prometheus.yml` e os ficheiros do Grafana: a fonte de dados,
+   o provider de dashboards e o dashboard "Spine-leaf fabric overview", com 16 painéis.
+5. Acrescentei quatro verificações de telemetria ao `tests/check_fabric.py`, e experimentei-as contra uma cópia
+   com o endereço do Prometheus errado para ver que falham.
+
+### O que aprendi
+
+- O gNMI é uma subscrição: em vez de perguntar de N em N segundos, o nó envia os valores. O gnmic é o cliente
+  que subscreve e expõe os dados ao Prometheus.
+- O Prometheus só guarda números, por isso um estado como `established` tem de passar a `1` (e os outros
+  estados a `0`) para poder ser desenhado. O gnmic faz isso com processors.
+- O caminho proposto para o CPU e a memória (`/platform/control-plane`) não existia. O certo é
+  `/platform/control[slot=A]`. Verificar o caminho primeiro no nó evitou uma subscrição estragada.
+- Os contentores do lab não chegam aos nós pelos nomes que funcionam no host (`/etc/hosts`), por isso os nós
+  passaram a ter endereços fixos em vez de DHCP.
+- Os nomes das métricas em bruto são muito compridos, por isso o Prometheus encurta-os com
+  `metric_relabel_configs`.
+- A telemetria confirmou algo que os testes já tinham mostrado: cada leaf envia um prefixo, a sua loopback.
+  Agora há uma verificação que o pede ao Prometheus.
+- O Grafana carrega a fonte de dados e o dashboard a partir de ficheiros, por isso a monitorização é tão
+  reproduzível como o resto.
+
+### Problemas
+
+- Os nomes das métricas em bruto e o caminho errado da plataforma, como acima.
+- A memória está apertada: cerca de 9 GiB dos 11 dados ao WSL estão em uso com os nós e a monitorização a
+  correr.
+- O dashboard foi verificado a carregá-lo e a correr as suas consultas; a aparência foi revista no browser.
+- A password do Grafana é a do lab (`admin`), com o porto publicado só em `127.0.0.1`.
+- A execução do CI com os contentores de monitorização ainda não está confirmada.
+
+### Quem fez o quê
+
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.

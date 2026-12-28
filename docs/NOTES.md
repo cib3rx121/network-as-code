@@ -239,3 +239,44 @@ Joint work: the assistant acted as tutor and co-worker. I made the decisions and
 ### Who did what
 
 Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
+
+## Step 5: Telemetry with gNMI, Prometheus and Grafana
+
+### What I did
+
+1. Decided that the monitoring stack runs inside the lab, as extra nodes of `lab.clab.yml`, so one `deploy` starts
+   everything and the CI can do the same.
+2. Fixed the management addresses of the nodes (`mgmt-ipv4`) and wrote them in `docs/ADDRESSING.md`.
+3. Chose what to monitor (interface state and traffic, BGP sessions and prefixes, CPU and memory) and read each
+   path from a node through the API before using it.
+4. Wrote `monitoring/gnmic.yml`, `monitoring/prometheus.yml` and the Grafana files: the data source, the
+   dashboard provider and the "Spine-leaf fabric overview" dashboard with 16 panels.
+5. Added four telemetry checks to `tests/check_fabric.py`, and tried them against a copy with a wrong Prometheus
+   address to see that they fail.
+
+### What I learned
+
+- gNMI is a subscription: instead of asking every N seconds, the node sends the values. gnmic is the client that
+  subscribes and exposes the data to Prometheus.
+- Prometheus only stores numbers, so a state such as `established` has to become `1` (and the other states `0`)
+  before it can be drawn. gnmic does it with processors.
+- The path proposed for CPU and memory (`/platform/control-plane`) did not exist. The right one is
+  `/platform/control[slot=A]`. Checking a path on the node first avoided a broken subscription.
+- The containers of the lab cannot reach the nodes by the names that work on the host (`/etc/hosts`), so the
+  nodes got fixed addresses instead of DHCP ones.
+- The raw metric names are very long, so Prometheus shortens them with `metric_relabel_configs`.
+- The telemetry confirmed something the tests had shown before: each leaf sends one prefix, its own loopback.
+  Now a check asks Prometheus for it.
+- Grafana loads the data source and the dashboard from files, so the monitoring is as reproducible as the rest.
+
+### Problems
+
+- The raw metric names, and the wrong platform path, as above.
+- Memory is tight: about 9 GiB of the 11 given to WSL are used with the nodes and the monitoring running.
+- The dashboard was checked by loading it and running its queries; its appearance was reviewed in the browser.
+- The Grafana password is the lab default (`admin`), with the port published on `127.0.0.1` only.
+- The CI run with the monitoring containers is not confirmed yet.
+
+### Who did what
+
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.

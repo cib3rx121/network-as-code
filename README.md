@@ -33,12 +33,33 @@ The addresses, ports and the rules behind them are in [docs/ADDRESSING.md](docs/
 | containerlab    | Creates the lab: one container per node, plus links                   |
 | Nokia SR Linux  | Network operating system on spines and leaves                         |
 | Ansible, Jinja2 | Generate and apply the configuration from YAML data                   |
+| gnmic, Prometheus, Grafana | Collect the telemetry over gNMI, store it and show it |
 | GitHub Actions  | Deploys the lab on a clean machine, applies the configuration and runs the checks |
 
 ### Why SR Linux
 
 Its container image is public, with no account or license needed, so anyone can reproduce the lab and CI
 can pull it. The approach (data in YAML, templates, automated tests) carries over to other vendors.
+
+## Monitoring
+
+The monitoring stack is part of the lab: `lab.clab.yml` starts three more containers on the management network.
+
+```
+switches --gNMI--> gnmic --/metrics--> Prometheus <--queries-- Grafana
+```
+
+| Piece | Address | What it does |
+|---|---|---|
+| gnmic | `172.20.20.21` | subscribes to the nodes every 10 seconds and exposes the data to Prometheus |
+| Prometheus | http://localhost:9090 | stores the metrics |
+| Grafana | http://localhost:3000 | shows the "Spine-leaf fabric overview" dashboard, already loaded |
+
+The dashboard shows BGP sessions and prefixes, traffic and errors on every link, and CPU and memory of every
+node. The Grafana login is `admin` / `admin`: a lab default, with the port open on `127.0.0.1` only.
+
+The nodes have fixed management addresses (see [docs/ADDRESSING.md](docs/ADDRESSING.md)) because the
+containers cannot find the nodes by name. What gnmic collects is in [monitoring/gnmic.yml](monitoring/gnmic.yml).
 
 ## How the configuration is generated
 
@@ -72,7 +93,7 @@ sending CLI commands, it is idempotent: a second run changes nothing. It uses `r
 - [x] eBGP underlay, described in YAML: every loopback reachable from every leaf
 - [x] Validation tests: data, BGP sessions, reachability and idempotency
 - [x] CI pipeline that deploys, configures and tests the lab
-- [ ] Telemetry: gNMI, Prometheus and Grafana
+- [x] Telemetry: gNMI, Prometheus and Grafana
 - [ ] Optional: NetBox as source of truth
 
 ## Requirements
@@ -81,7 +102,8 @@ sending CLI commands, it is idempotent: a second run changes nothing. It uses `r
 - Ansible, installed with `pipx install --include-deps ansible`.
 - The `nokia.srlinux` Ansible collection, pinned in `ansible/requirements.yml`:
   `ansible-galaxy collection install -r ansible/requirements.yml --no-deps`.
-- About 8 GiB of RAM for the four nodes (roughly 1.7 GiB each). On WSL2 this needs a higher limit than the
+- About 10 GiB of RAM: roughly 1.7 GiB for each of the four nodes, and 1 GiB for the monitoring. On WSL2 this
+  needs a higher limit than the
   default in `%UserProfile%\.wslconfig`.
 
 ## Running it
@@ -102,7 +124,9 @@ A lab does not survive a restart of WSL: run the `deploy` command again.
 - **data:** both ends of every link agree on addresses and AS numbers, and no address is used twice;
 - **BGP:** every session is `established`;
 - **reachability:** every leaf reaches the loopback of every other node;
-- **idempotency:** a dry run of the playbook changes nothing.
+- **idempotency:** a dry run of the playbook changes nothing;
+- **telemetry:** what Prometheus has collected matches the real state: 4 nodes reporting, 8 sessions established,
+  and each leaf advertising only its own loopback.
 
 With `--resilience` it also takes each spine down in turn, by disabling its interfaces, checks that the leaves
 still reach each other, and brings the spine back. That check is disruptive, so it is opt-in. The CI runs it.

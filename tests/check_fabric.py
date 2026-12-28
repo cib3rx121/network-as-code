@@ -5,7 +5,7 @@ Usage:
     python3 tests/check_fabric.py [path-to-ansible-folder]
     python3 tests/check_fabric.py --resilience [path-to-ansible-folder]
 
-Without options it checks data, BGP sessions, reachability and idempotency.
+Without options it checks data, BGP sessions, reachability, idempotency and telemetry.
 With --resilience it also takes each spine down in turn (by disabling its interfaces) and checks that
 the leaves still reach each other, then brings the spine back. That one is disruptive, so it is opt-in.
 
@@ -20,6 +20,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -82,6 +83,19 @@ def rpc(node, method, params):
     if "error" in reply:
         raise RuntimeError(reply["error"]["message"])
     return reply["result"]
+
+
+def prometheus_value(expression):
+    """Ask Prometheus for a single number (None if there is no data yet)."""
+    topology = yaml.safe_load((ANSIBLE_DIR.parent / "lab.clab.yml").read_text())
+    address = topology["topology"]["nodes"]["prometheus"]["mgmt-ipv4"]
+    url = f"http://{address}:9090/api/v1/query?" + urllib.parse.urlencode({"query": expression})
+    try:
+        with urllib.request.urlopen(url, timeout=20) as response:
+            result = json.load(response)["data"]["result"]
+        return float(result[0]["value"][1]) if result else None
+    except Exception:
+        return None
 
 
 def ip_of(interface):
@@ -167,6 +181,16 @@ check(
     run.returncode == 0 and len(changed) == len(NODES) and sum(changed) == 0,
     f"idempotency: dry run of the playbook reports changed={sum(changed)} on {len(changed)} nodes",
 )
+
+# 4. Telemetry: what Prometheus has collected over gNMI matches the real state of the network
+for expression, expected, description in (
+    ('count(up{job="gnmic"} == 1)', 1, "gnmic is being scraped"),
+    ("count(count by (source) (srl_memory_utilization))", 4, "all 4 nodes report"),
+    ("sum(srl_bgp_neighbor_session_state)", 8, "all 8 BGP sessions are established"),
+    ('max(srl_bgp_neighbor_sent_routes{source=~"leaf.*"})', 1, "each leaf advertises only its own loopback"),
+):
+    ok, value = eventually(lambda: (prometheus_value(expression) == expected, prometheus_value(expression)))
+    check(ok, f"telemetry: {description} (expected {expected}, got {value})")
 
 
 # 5. Resilience: with either spine down, the leaves still reach each other

@@ -27,6 +27,38 @@ topology:
       image: ghcr.io/nokia/srlinux:26.7.2
       mgmt-ipv4: 172.20.20.14
 
+    # Monitoring: gnmic collects the telemetry over gNMI, Prometheus stores it and Grafana shows it.
+    gnmic:
+      kind: linux
+      image: ghcr.io/openconfig/gnmic:0.50.0
+      mgmt-ipv4: 172.20.20.21
+      binds:
+        - monitoring/gnmic.yml:/gnmic.yml:ro
+      cmd: --config /gnmic.yml subscribe
+
+    prometheus:
+      kind: linux
+      image: prom/prometheus:v3.17.0
+      mgmt-ipv4: 172.20.20.22
+      binds:
+        - monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      ports:
+        - 127.0.0.1:9090:9090/tcp
+
+    grafana:
+      kind: linux
+      image: grafana/grafana:13.3.3
+      mgmt-ipv4: 172.20.20.23
+      env:
+        GF_SECURITY_ADMIN_PASSWORD: admin
+        GF_USERS_ALLOW_SIGN_UP: "false"
+      binds:
+        - monitoring/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+        - monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+        - monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      ports:
+        - 127.0.0.1:3000:3000/tcp
+
   links:
     - endpoints: ["spine1:e1-1","leaf1:e1-1"]
     - endpoints: ["spine1:e1-2","leaf2:e1-1"]

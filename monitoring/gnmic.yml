@@ -1,0 +1,76 @@
+# gnmic subscribes to the SR Linux nodes over gNMI and exposes what it receives to Prometheus.
+# The credentials are the public factory defaults of the lab image, and the certificates are
+# self-signed, so certificate validation is off (lab only).
+username: admin
+password: NokiaSrl1!
+skip-verify: true
+encoding: json_ietf
+
+# The name of each target becomes the "source" label of its metrics.
+targets:
+  spine1:
+    address: 172.20.20.11:57400
+  spine2:
+    address: 172.20.20.12:57400
+  leaf1:
+    address: 172.20.20.13:57400
+  leaf2:
+    address: 172.20.20.14:57400
+
+# What to subscribe to. Every path was checked against the nodes.
+subscriptions:
+  interfaces:
+    paths:
+      - /interface/statistics
+      - /interface/oper-state
+    mode: stream
+    stream-mode: sample
+    sample-interval: 10s
+  bgp:
+    paths:
+      - /network-instance[name=default]/protocols/bgp/neighbor/session-state
+      - /network-instance[name=default]/protocols/bgp/neighbor/afi-safi[afi-safi-name=ipv4-unicast]/received-routes
+      - /network-instance[name=default]/protocols/bgp/neighbor/afi-safi[afi-safi-name=ipv4-unicast]/sent-routes
+    mode: stream
+    stream-mode: sample
+    sample-interval: 10s
+  platform:
+    paths:
+      - /platform/control/cpu/total/instant
+      - /platform/control/memory/utilization
+    mode: stream
+    stream-mode: sample
+    sample-interval: 10s
+
+# Prometheus only stores numbers, so states such as "up" or "established" become 1 or 0.
+processors:
+  states-to-numbers:
+    event-strings:
+      value-names:
+        - ".*oper-state$"
+        - ".*session-state$"
+      transforms:
+        - replace:
+            apply-on: value
+            old: "^(up|established)$"
+            new: "1"
+        - replace:
+            apply-on: value
+            old: "^(down|idle|connect|active|opensent|openconfirm)$"
+            new: "0"
+  strings-to-integers:
+    event-convert:
+      value-names:
+        - ".*oper-state$"
+        - ".*session-state$"
+      type: int
+
+outputs:
+  prometheus:
+    type: prometheus
+    listen: :9273
+    path: /metrics
+    expiration: 60s
+    event-processors:
+      - states-to-numbers
+      - strings-to-integers

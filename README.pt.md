@@ -33,6 +33,7 @@ Os endereços, as portas e as regras por trás deles estão em [docs/ADDRESSING.
 | containerlab    | Cria o lab: um contentor por nó, mais as ligações                 |
 | Nokia SR Linux  | Sistema operativo de rede nos spines e leaves                     |
 | Ansible, Jinja2 | Geram e aplicam a configuração a partir de dados em YAML          |
+| gnmic, Prometheus, Grafana | Recolhem a telemetria por gNMI, guardam-na e mostram-na |
 | GitHub Actions  | Lança o lab numa máquina limpa, aplica a configuração e corre as verificações |
 
 ### Porquê o SR Linux
@@ -40,6 +41,26 @@ Os endereços, as portas e as regras por trás deles estão em [docs/ADDRESSING.
 A imagem de contentor é pública, sem conta nem licença, por isso qualquer pessoa consegue reproduzir o lab
 e o CI consegue descarregá-la. A abordagem (dados em YAML, templates, testes automáticos) aplica-se a
 outros fabricantes.
+
+## Monitorização
+
+A monitorização faz parte do lab: o `lab.clab.yml` arranca mais três contentores na rede de gestão.
+
+```
+switches --gNMI--> gnmic --/metrics--> Prometheus <--consultas-- Grafana
+```
+
+| Peça | Endereço | O que faz |
+|---|---|---|
+| gnmic | `172.20.20.21` | subscreve os nós de 10 em 10 segundos e expõe os dados ao Prometheus |
+| Prometheus | http://localhost:9090 | guarda as métricas |
+| Grafana | http://localhost:3000 | mostra o dashboard "Spine-leaf fabric overview", já carregado |
+
+O dashboard mostra as sessões e os prefixos BGP, o tráfego e os erros de cada ligação, e o CPU e a memória de
+cada nó. O login do Grafana é `admin` / `admin`: uma omissão do lab, com o porto aberto só em `127.0.0.1`.
+
+Os nós têm endereços de gestão fixos (ver [docs/ADDRESSING.md](docs/ADDRESSING.md)) porque os contentores não
+conseguem encontrar os nós pelo nome. O que o gnmic recolhe está em [monitoring/gnmic.yml](monitoring/gnmic.yml).
 
 ## Como a configuração é gerada
 
@@ -73,7 +94,7 @@ o `update` só acrescenta o que falta, por isso algo retirado do template ficava
 - [x] Underlay eBGP, descrito em YAML: todas as loopbacks alcançáveis a partir de cada leaf
 - [x] Testes de validação: dados, sessões BGP, conectividade e idempotência
 - [x] Pipeline de CI que lança, configura e testa o lab
-- [ ] Telemetria: gNMI, Prometheus e Grafana
+- [x] Telemetria: gNMI, Prometheus e Grafana
 - [ ] Opcional: NetBox como fonte de verdade
 
 ## Requisitos
@@ -82,7 +103,8 @@ o `update` só acrescenta o que falta, por isso algo retirado do template ficava
 - Ansible, instalado com `pipx install --include-deps ansible`.
 - A coleção Ansible `nokia.srlinux`, fixada em `ansible/requirements.yml`:
   `ansible-galaxy collection install -r ansible/requirements.yml --no-deps`.
-- Cerca de 8 GiB de RAM para os quatro nós (uns 1,7 GiB cada). No WSL2 isto exige um limite acima do valor
+- Cerca de 10 GiB de RAM: uns 1,7 GiB para cada um dos quatro nós, e 1 GiB para a monitorização. No WSL2 isto
+  exige um limite acima do valor
   por omissão, em `%UserProfile%\.wslconfig`.
 
 ## Como correr
@@ -103,7 +125,9 @@ O `tests/check_fabric.py` verifica o lab em execução e termina com erro se alg
 - **dados:** as duas pontas de cada ligação concordam nos endereços e nos AS, e nenhum endereço se repete;
 - **BGP:** todas as sessões estão `established`;
 - **conectividade:** cada leaf chega à loopback de todos os outros nós;
-- **idempotência:** um ensaio do playbook não altera nada.
+- **idempotência:** um ensaio do playbook não altera nada;
+- **telemetria:** o que o Prometheus recolheu corresponde ao estado real: 4 nós a reportar, 8 sessões
+  estabelecidas, e cada leaf a anunciar só a sua loopback.
 
 Com `--resilience` também desliga cada spine à vez, desativando as suas interfaces, verifica que os leaves
 continuam a chegar um ao outro, e volta a ligar o spine. Esta verificação é disruptiva, por isso é opcional. O

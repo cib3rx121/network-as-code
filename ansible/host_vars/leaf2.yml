@@ -1,9 +1,14 @@
+asn: 65002
 loopback: 172.16.5.4/32
 
 interfaces:
   - name: ethernet-1/1
     ip: 172.16.4.6/30
     neighbor: spine1
+    peer_ip: 172.16.4.5
+    peer_as: 65000
   - name: ethernet-1/2
     ip: 172.16.4.14/30
     neighbor: spine2
+    peer_ip: 172.16.4.13
+    peer_as: 65000

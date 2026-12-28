@@ -1,9 +1,14 @@
+asn: 65000
 loopback: 172.16.5.1/32
 
 interfaces:
   - name: ethernet-1/1
     ip: 172.16.4.1/30
     neighbor: leaf1
+    peer_ip: 172.16.4.2
+    peer_as: 65001
   - name: ethernet-1/2
     ip: 172.16.4.5/30
     neighbor: leaf2
+    peer_ip: 172.16.4.6
+    peer_as: 65002

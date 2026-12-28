@@ -5,4 +5,4 @@
   tasks:
     - name: Configure interfaces and loopback from the template
       nokia.srlinux.config:
-        update: "{{ lookup('ansible.builtin.template', 'srlinux.j2') | from_yaml }}"
+        replace: "{{ lookup('ansible.builtin.template', 'srlinux.j2') | from_yaml }}"

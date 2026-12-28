@@ -29,3 +29,16 @@ Topology: 2 spines, 2 leaves, 4 links (every leaf connects to both spines), one 
 | spine2 | 172.16.5.2/32 |
 | leaf1 | 172.16.5.3/32 |
 | leaf2 | 172.16.5.4/32 |
+
+## BGP
+
+Underlay design: eBGP between each leaf and each spine, one session per link, using the link addresses.
+
+| Node | AS |
+|---|---|
+| spine1 | 65000 |
+| spine2 | 65000 |
+| leaf1 | 65001 |
+| leaf2 | 65002 |
+
+Both spines share one AS and every leaf has its own, using the private range 64512 to 65534.

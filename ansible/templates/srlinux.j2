@@ -19,3 +19,46 @@
         - ip-prefix: {{ loopback }}
 - path: /network-instance[name=default]/interface[name=lo0.0]
   value: {}
+{# BGP policy: which prefixes may be advertised #}
+{# Spines pass on every loopback of the fabric; a leaf advertises only its own #}
+- path: /routing-policy/prefix-set[name=LOOPBACKS]
+  value:
+    prefix:
+{% if 'spines' in group_names %}
+      - ip-prefix: 172.16.5.0/24
+        mask-length-range: 32..32
+{% else %}
+      - ip-prefix: {{ loopback }}
+        mask-length-range: 32..32
+{% endif %}
+- path: /routing-policy/policy[name=EXPORT-LOOPBACK]
+  value:
+    statement:
+      - name: loopbacks
+        match:
+          prefix:
+            prefix-set: LOOPBACKS
+        action:
+          policy-result: accept
+{# eBGP underlay: one neighbour per link, only the policy above is advertised #}
+- path: /network-instance[name=default]/protocols/bgp
+  value:
+    admin-state: enable
+    autonomous-system: {{ asn }}
+    router-id: {{ loopback.split('/')[0] }}
+    ebgp-default-policy:
+      import-reject-all: false
+      export-reject-all: true
+    afi-safi:
+      - afi-safi-name: ipv4-unicast
+        admin-state: enable
+    group:
+      - group-name: underlay
+        export-policy:
+          - EXPORT-LOOPBACK
+    neighbor:
+{% for i in interfaces %}
+      - peer-address: {{ i.peer_ip }}
+        peer-as: {{ i.peer_as }}
+        peer-group: underlay
+{% endfor %}

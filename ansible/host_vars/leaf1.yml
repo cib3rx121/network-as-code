@@ -1,0 +1,9 @@
+loopback: 172.16.5.3/32
+
+interfaces:
+  - name: ethernet-1/1
+    ip: 172.16.4.2/30
+    neighbor: spine1
+  - name: ethernet-1/2
+    ip: 172.16.4.10/30
+    neighbor: spine2

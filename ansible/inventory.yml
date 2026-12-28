@@ -1,0 +1,14 @@
+all:
+  children:
+    spines:
+      hosts:
+        spine1:
+          ansible_host: clab-spine-leaf-lab-spine1
+        spine2:
+          ansible_host: clab-spine-leaf-lab-spine2
+    leaves:
+      hosts:
+        leaf1:
+          ansible_host: clab-spine-leaf-lab-leaf1
+        leaf2:
+          ansible_host: clab-spine-leaf-lab-leaf2

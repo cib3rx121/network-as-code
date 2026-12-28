@@ -1,0 +1,8 @@
+- name: Apply the base configuration to the fabric
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Configure interfaces and loopback from the template
+      nokia.srlinux.config:
+        update: "{{ lookup('ansible.builtin.template', 'srlinux.j2') | from_yaml }}"

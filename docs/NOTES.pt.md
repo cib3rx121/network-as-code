@@ -74,5 +74,61 @@ BGP à mão. Os comandos guardados servem de guia aos templates.
 
 ### Quem fez o quê
 
-Eu instalei o containerlab, escrevi a topologia, configurei e testei a ligação e resolvi os problemas
-acima, com pistas do assistente. O assistente explicou-me os conceitos e escreveu o README e estas notas.
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
+
+## Etapa 1: Plano de endereçamento, dados Ansible, template e playbook
+
+Ambiente: a mesma máquina, com o limite de memória do WSL2 aumentado para correr quatro nós SR Linux
+(`memory=12884901888` (12 GiB) em `%UserProfile%\.wslconfig`).
+
+### O que fiz
+
+1. Escrevi o plano de endereçamento em `docs/ADDRESSING.md`: ligações em `172.16.4.0/24` como /30,
+   loopbacks em `172.16.5.0/24` como /32, e regras para numerar as ligações, as portas e as loopbacks.
+2. Mudei a topologia para 2 spines e 2 leaves com 4 ligações, e verifiquei a cablagem com o LLDP
+   (`show system lldp neighbor`).
+3. Escrevi o `ansible/inventory.yml` (grupos `spines` e `leaves`, com `ansible_host` a apontar para os nomes
+   dos contentores) e o `ansible/group_vars/all.yml` com as variáveis de ligação.
+4. Escrevi o `ansible/host_vars/leaf1.yml` (loopback e uma lista de interfaces). Os ficheiros dos outros
+   três nós seguem o mesmo formato.
+5. Escolhi o módulo `nokia.srlinux.config` em vez de comandos de CLI, e o assistente escreveu o template
+   `templates/srlinux.j2` e o playbook `apply.yml` a partir dessa decisão.
+6. Validei a configuração gerada em cada nó com o método `validate` do JSON-RPC, corri o playbook com
+   `--check --diff` e depois apliquei-o duas vezes.
+
+### O que aprendi
+
+- Um inventário Ansible tem grupos e hosts. As variáveis iguais para todos ficam no `group_vars/all.yml`, e
+  as que mudam ficam em `host_vars/<nó>.yml`.
+- O `ansible_connection` é o canal (aqui uma API HTTPS) e o `ansible_network_os` é o tipo de equipamento do
+  outro lado. Os switches não correm Python, por isso o Ansible não usa SSH com eles.
+- A API autentica com utilizador e password. As chaves SSH não se aplicam.
+- Um ciclo Jinja2 corre uma vez por item de uma lista das variáveis do próprio nó, por isso o mesmo template
+  dá um resultado diferente em cada nó.
+- O `nokia.srlinux.config` recebe pares caminho e valor. A documentação diz que o módulo `cli` também
+  configura, mas não é idempotente. A segunda execução do meu playbook deu `changed=0` nos quatro nós, e a
+  primeira deu `changed=1`.
+- O `--check` mostra o que mudaria sem mudar nada.
+- Um /30 usa dois endereços de quatro, um /31 funciona em ligações ponto a ponto (RFC 3021), e as loopbacks
+  dão ao nó um endereço que não depende de nenhuma ligação em particular.
+- As quatro ligações respondem ao ping, mas um leaf ainda não chega à loopback do outro. Falta routing.
+
+### Problemas
+
+- O Galaxy estava em baixo (HTTP 503) quando tentei, por isso o `ansible-galaxy collection install
+  nokia.srlinux` falhava. Instalei a coleção a partir do repositório Git, na tag `v1.1.1` e com `--no-deps`,
+  depois de verificar que a organização (`nokia-steward`) se descreve como a responsável pelo código aberto da
+  Nokia e que a documentação da própria Nokia liga a ela. A dependência `ansible.utils` não está instalada e
+  o módulo funciona sem ela até agora. Por fazer: fixar a coleção num `requirements.yml` para o CI.
+- Depois de um reinício do WSL, o lab perdeu as ligações e os nomes dos contentores desapareceram do
+  `/etc/hosts`. O containerlab cria ambos no deploy, por isso corro
+  `containerlab deploy -t lab.clab.yml --reconfigure`.
+- Quatro nós não cabiam na memória por omissão do WSL2, por isso aumentei o limite.
+- No SR Linux, o `admin-state` do IPv4 de uma subinterface está desligado por omissão. A primeira versão do
+  comentário do `group_vars` sugeria que as chaves SSH eram uma opção, o que está errado para a ligação por
+  API. Corrigi o comentário.
+
+### Quem fez o quê
+
+Trabalho conjunto: o assistente foi tutor e colega de trabalho. Eu tomei as decisões e revi e corri tudo.
+

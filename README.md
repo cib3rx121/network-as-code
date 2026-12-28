@@ -11,45 +11,61 @@ step, including the problems I hit and how I solved them, is documented in
 
 ## Architecture
 
-The target topology. None of it is deployed yet.
+Two spines and two leaves, with every leaf connected to both spines. Each node also has a loopback.
 
 ```mermaid
 flowchart TB
-    spine1["spine1"] --- leaf1 & leaf2 & leaf3 & leaf4
-    spine2["spine2"] --- leaf1 & leaf2 & leaf3 & leaf4
+    spine1["spine1"] --- leaf1 & leaf2
+    spine2["spine2"] --- leaf1 & leaf2
 ```
 
 | Role  | Count | What it does                                   |
 |-------|-------|------------------------------------------------|
 | Spine | 2     | Carries traffic between leaves                 |
-| Leaf  | 4     | Where hosts connect; links to both spines      |
+| Leaf  | 2     | Where hosts connect; links to both spines      |
 
-| Tool           | Role                                                  |
-|----------------|-------------------------------------------------------|
-| containerlab   | Creates the lab: one container per node, plus links   |
-| Nokia SR Linux | Network operating system on spines and leaves         |
-| Ansible, Jinja2 | Generate and apply the configuration from YAML data (planned) |
-| GitHub Actions | Deploys the lab and runs the tests (planned)          |
+The addresses, ports and the rules behind them are in [docs/ADDRESSING.md](docs/ADDRESSING.md).
+
+| Tool            | Role                                                                  |
+|-----------------|-----------------------------------------------------------------------|
+| containerlab    | Creates the lab: one container per node, plus links                   |
+| Nokia SR Linux  | Network operating system on spines and leaves                         |
+| Ansible, Jinja2 | Generate and apply the configuration from YAML data                   |
+| GitHub Actions  | Deploys the lab and runs the tests (planned)                          |
 
 ### Why SR Linux
 
 Its container image is public, with no account or license needed, so anyone can reproduce the lab and CI
 can pull it. The approach (data in YAML, templates, automated tests) carries over to other vendors.
 
+## How the configuration is generated
+
+```
+ansible/inventory.yml        which nodes exist, and how to reach each one
+ansible/group_vars/all.yml   connection settings shared by all nodes
+ansible/host_vars/<node>.yml loopback and interfaces of each node (the data that differs)
+ansible/templates/srlinux.j2 one template for all nodes, turned into path/value pairs
+ansible/apply.yml            the playbook that sends them with nokia.srlinux.config
+```
+
+The playbook uses the `nokia.srlinux.config` module, which talks to the SR Linux JSON-RPC API. Unlike
+sending CLI commands, it is idempotent: a second run changes nothing.
+
 ## Design goals
 
 - Every leaf connects to every spine, so there are two equal paths between any pair of leaves.
 - Links between leaves and spines are routed, so no spanning tree.
 - Configure one link by hand to understand it, then automate so that nothing else is configured by hand.
+- Applying the configuration twice gives the same result (idempotent).
 - A change counts as working only when automated tests say so.
 
 ## Progress
 
 - [x] containerlab and two connected SR Linux nodes, configured by hand and pinging
-- [ ] Spine-leaf topology and addressing plan
+- [x] Spine-leaf topology and addressing plan
+- [x] Ansible inventory and playbook
+- [x] Jinja2 template generated from YAML variables (interfaces and loopbacks)
 - [ ] Routed underlay (BGP or OSPF), described in YAML
-- [ ] Ansible inventory and playbook
-- [ ] Jinja2 templates generated from YAML variables
 - [ ] Validation tests: BGP sessions and leaf-to-leaf reachability
 - [ ] CI pipeline that deploys, configures and tests the lab
 - [ ] Telemetry: gNMI, Prometheus and Grafana
@@ -57,12 +73,26 @@ can pull it. The approach (data in YAML, templates, automated tests) carries ove
 
 ## Requirements
 
-Docker Engine and containerlab. Developed with containerlab 0.83.0 on Ubuntu 26.04 running under WSL2.
+- Docker Engine and containerlab, developed with containerlab 0.83.0 on Ubuntu 26.04 under WSL2.
+- Ansible, installed with `pipx install --include-deps ansible`.
+- The `nokia.srlinux` Ansible collection: `ansible-galaxy collection install nokia.srlinux`.
+- About 8 GiB of RAM for the four nodes (roughly 1.7 GiB each). On WSL2 this needs a higher limit than the
+  default in `%UserProfile%\.wslconfig`.
+
+## Running it
+
+```
+containerlab deploy -t lab.clab.yml --reconfigure
+cd ansible
+ansible-playbook apply.yml            # applies the configuration
+ansible-playbook apply.yml            # second run: changed=0 everywhere
+```
+
+A lab does not survive a restart of WSL: run the `deploy` command again.
 
 ## Working with AI
 
-I am building this project with an AI assistant (Claude) as a tutor. I make the decisions and write the
-topology and network configuration. The assistant explains concepts, reviews what I write and gives hints
-when I am stuck. It drafts this README and the notes from what I did and learned, and I review them.
-Test scripts and the CI workflow are outside what I set out to learn here, so the assistant may write
-those, with me reviewing them.
+This was a joint effort. I used an AI assistant (Claude) throughout as a tutor and co-worker: it explained
+concepts, reviewed my work and wrote parts of it with me. I made the design decisions and reviewed and ran
+everything.
+

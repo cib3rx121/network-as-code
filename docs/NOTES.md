@@ -71,5 +71,60 @@ first. The saved commands will guide the templates.
 
 ### Who did what
 
-I installed containerlab, wrote the topology, configured and tested the link and fixed the problems above,
-with hints from the assistant. The assistant explained the concepts and wrote the README and these notes.
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
+
+## Step 1: Addressing plan, Ansible data, template and playbook
+
+Environment: the same machine, with the WSL2 memory limit raised to run four SR Linux nodes
+(`memory=12884901888` (12 GiB) in `%UserProfile%\.wslconfig`).
+
+### What I did
+
+1. Wrote the addressing plan in `docs/ADDRESSING.md`: links in `172.16.4.0/24` as /30, loopbacks in
+   `172.16.5.0/24` as /32, and rules for numbering the links, the ports and the loopbacks.
+2. Changed the topology to 2 spines and 2 leaves with 4 links, and checked the cabling with LLDP
+   (`show system lldp neighbor`).
+3. Wrote `ansible/inventory.yml` (groups `spines` and `leaves`, with `ansible_host` pointing to the
+   container names) and `ansible/group_vars/all.yml` with the connection variables.
+4. Wrote `ansible/host_vars/leaf1.yml` (loopback and a list of interfaces). The files for the other three
+   nodes follow the same format.
+5. Chose the `nokia.srlinux.config` module over CLI commands, and the assistant wrote the template
+   `templates/srlinux.j2` and the playbook `apply.yml` from that decision.
+6. Validated the generated configuration against each node with the JSON-RPC `validate` method, ran the
+   playbook with `--check --diff`, and then applied it twice.
+
+### What I learned
+
+- An Ansible inventory has groups and hosts. Variables that are the same for everyone go in
+  `group_vars/all.yml`, and the ones that differ go in `host_vars/<node>.yml`.
+- `ansible_connection` is the channel (here an HTTPS API) and `ansible_network_os` is the kind of device at
+  the other end. Switches cannot run Python, so Ansible does not use SSH for them.
+- The API authenticates with user and password. SSH keys do not apply to it.
+- A Jinja2 loop runs once per item of a list from the node's own variables, so the same template gives a
+  different result for each node.
+- `nokia.srlinux.config` takes path and value pairs. The documentation says the `cli` module can configure
+  too, but is not idempotent. A second run of my playbook reported `changed=0` on all four nodes, the first
+  had `changed=1`.
+- `--check` shows what would change without changing it.
+- A /30 uses two addresses of four, a /31 works on point-to-point links (RFC 3021), and loopbacks give a node
+  an address that does not depend on any single link.
+- The four links answer ping, but a leaf cannot reach the loopback of the other leaf yet. That needs routing.
+
+### Problems
+
+- Galaxy was down (HTTP 503) when I tried, so `ansible-galaxy collection install nokia.srlinux` failed. I
+  installed the collection from its Git repository at tag `v1.1.1` with `--no-deps`, after checking that the
+  organisation (`nokia-steward`) describes itself as Nokia's open source steward and that Nokia's own
+  documentation links to it. The dependency `ansible.utils` is not installed and the module works without it
+  so far. To do: pin the collection in a `requirements.yml` for CI.
+- After a restart of WSL the lab lost its links and the container names disappeared from `/etc/hosts`.
+  containerlab creates both at deploy time, so I run `containerlab deploy -t lab.clab.yml --reconfigure`.
+- Four nodes did not fit in the default WSL2 memory, so I raised the limit.
+- On SR Linux the IPv4 `admin-state` of a subinterface is disabled by default. The first version of
+  the comment in `group_vars/all.yml` said SSH keys were an option, which is wrong for the API connection.
+  I fixed the comment.
+
+### Who did what
+
+Joint work: the assistant acted as tutor and co-worker. I made the decisions and reviewed and ran everything.
+
